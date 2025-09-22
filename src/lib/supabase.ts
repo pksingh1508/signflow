@@ -12,6 +12,7 @@ export interface Document {
   file_path: string;
   file_size: number;
   created_at: string;
+  signed_file_path?: string;
   uploaded_by: string;
   status: "pending" | "signed" | "expired";
 }

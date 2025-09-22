@@ -2,6 +2,17 @@ import { supabase } from "./supabase";
 import { Document, SigningLink, Signature } from "./supabase";
 import { v4 as uuidv4 } from "uuid";
 
+export interface UpdateSuccessData {
+  id: string;
+  document_id: string;
+  unique_token: string;
+  signed_at: string;
+  signer_name: string;
+  signer_email: string;
+  expired_at: string;
+  created_at: string;
+}
+
 // Document operations
 export async function uploadDocument(
   file: File,
@@ -18,7 +29,7 @@ export async function uploadDocument(
       .from("documents")
       .upload(filePath, file, {
         cacheControl: "3600",
-        upsert: false,
+        upsert: false
       });
 
     if (uploadError) {
@@ -34,7 +45,7 @@ export async function uploadDocument(
         file_path: filePath,
         file_size: file.size,
         uploaded_by: uploadedBy,
-        status: "pending",
+        status: "pending"
       })
       .select()
       .single();
@@ -62,7 +73,7 @@ export async function getDocuments(uploadedBy?: string): Promise<Document[]> {
     }
 
     const { data, error } = await query.order("created_at", {
-      ascending: false,
+      ascending: false
     });
 
     if (error) {
@@ -132,7 +143,7 @@ export async function createSigningLink(
 
     const { data, error } = await supabase.rpc("create_signing_link", {
       p_document_id: documentId,
-      p_expires_at: expiresAt.toISOString(),
+      p_expires_at: expiresAt.toISOString()
     });
 
     if (error) {
@@ -190,7 +201,7 @@ export async function getSigningLinkByToken(
 export async function updateSigningLink(
   token: string,
   updates: Partial<SigningLink>
-): Promise<boolean> {
+): Promise<{ data: UpdateSuccessData | null; error: Error | null }> {
   try {
     // Remove any undefined values from updates
     const cleanedUpdates = Object.fromEntries(
@@ -206,13 +217,16 @@ export async function updateSigningLink(
 
     if (error) {
       console.error("Error updating signing link:", error);
-      return false;
+      return { data: null, error };
     }
 
-    return !!data;
+    return { data, error: null };
   } catch (error) {
     console.error("Error in updateSigningLink:", error);
-    return false;
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error("Unknown error")
+    };
   }
 }
 
@@ -241,7 +255,7 @@ export async function saveSignature(
         signing_link_id: signingLinkId,
         signature_data: signatureData,
         signed_pdf_path: signedPdfPath,
-        signed_at: new Date().toISOString(), // Explicitly set signed_at
+        signed_at: new Date().toISOString() // Explicitly set signed_at
       })
       .select()
       .single();
@@ -306,7 +320,7 @@ export async function uploadSignedPdf(
       .upload(path, file, {
         contentType: "application/pdf",
         cacheControl: "3600",
-        upsert: false,
+        upsert: false
       });
 
     if (error) {
@@ -333,7 +347,7 @@ export async function getDocumentUrl(filePath: string): Promise<string | null> {
       .from("documents")
       .list(filePath.substring(0, filePath.lastIndexOf("/")), {
         limit: 1,
-        search: filePath.substring(filePath.lastIndexOf("/") + 1),
+        search: filePath.substring(filePath.lastIndexOf("/") + 1)
       });
 
     if (listError || !fileList || fileList.length === 0) {
@@ -347,5 +361,32 @@ export async function getDocumentUrl(filePath: string): Promise<string | null> {
   } catch (error) {
     console.error("Error in getDocumentUrl:", error);
     return null;
+  }
+}
+
+export async function updateDocumentByDocumentId(
+  documentId: string,
+  signedUrl: string
+): Promise<boolean> {
+  try {
+    const { data, error } = await supabase
+      .from("documents")
+      .update({
+        status: "signed",
+        signed_file_path: signedUrl
+      })
+      .eq("id", documentId)
+      .select()
+      .single();
+
+    if (error) {
+      console.error("Error updating document:", error);
+      return false;
+    }
+
+    return !!data;
+  } catch (error) {
+    console.error("Error in updateDocumentByDocumentId:", error);
+    return false;
   }
 }

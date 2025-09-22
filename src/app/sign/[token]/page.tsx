@@ -11,7 +11,7 @@ import {
   AlertCircle,
   FileText,
   User,
-  Mail,
+  Mail
 } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 import { PDFDocument as PDFLibDocument } from "pdf-lib";
@@ -21,6 +21,7 @@ import {
   saveSignature,
   uploadSignedPdf,
   updateSigningLink,
+  updateDocumentByDocumentId
 } from "@/lib/supabase-operations";
 import { SigningLink, Document } from "@/lib/supabase";
 import { useParams } from "next/navigation";
@@ -181,20 +182,20 @@ export default function SigningPage() {
         x: Math.max(0, width - 200),
         y: Math.max(0, 50),
         width: Math.min(150, width - 50),
-        height: 75,
+        height: 75
       });
 
       // Add signer info
       firstPage.drawText(`Signed by: ${signerName}`, {
         x: 50,
         y: Math.max(0, 30),
-        size: 12,
+        size: 12
       });
 
       firstPage.drawText(`Date: ${new Date().toLocaleDateString()}`, {
         x: 50,
         y: Math.max(0, 15),
-        size: 12,
+        size: 12
       });
 
       // Save the PDF
@@ -237,7 +238,7 @@ export default function SigningPage() {
         [new Uint8Array(signedPdfBytes)],
         `signed-${signingLink.documents?.name || "document"}.pdf`,
         {
-          type: "application/pdf",
+          type: "application/pdf"
         }
       );
 
@@ -264,15 +265,25 @@ export default function SigningPage() {
 
       // Update signing link with signer information and signed timestamp
       const token = params?.token;
-      const updateSuccess = await updateSigningLink(token, {
+      const updateRespone = await updateSigningLink(token, {
         signer_name: signerName,
         signer_email: signerEmail,
-        signed_at: new Date().toISOString(),
+        signed_at: new Date().toISOString()
       });
 
-      if (!updateSuccess) {
+      if (updateRespone.data == null || updateRespone.error) {
         console.warn("Failed to update signing link status");
+        setError("Failed to update signing link status");
+        return;
       }
+      const response = await updateDocumentByDocumentId(
+        updateRespone.data?.document_id || "",
+        signedPdfUrl
+      );
+      if (!response) {
+        setError("Document signed successfully");
+      }
+      // console.log("signed url and the data", updateRespone, signedPdfUrl);
 
       // Convert to proper ArrayBuffer for Blob compatibility
       const pdfBuffer: any =
@@ -501,7 +512,7 @@ export default function SigningPage() {
                       canvasProps={{
                         className:
                           "w-full h-32 bg-white dark:bg-gray-800 rounded",
-                        style: { border: "none" },
+                        style: { border: "none" }
                       }}
                       onEnd={captureSignature}
                     />

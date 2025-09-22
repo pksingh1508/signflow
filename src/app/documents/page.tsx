@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   FileText,
@@ -10,10 +10,15 @@ import {
   Trash2,
   Clock,
   CheckCircle,
-  XCircle
+  XCircle,
+  X
 } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
-import { getDocuments, deleteDocument } from "@/lib/supabase-operations";
+import {
+  getDocuments,
+  deleteDocument,
+  getDocumentUrl
+} from "@/lib/supabase-operations";
 import { Document as DatabaseDocument } from "@/lib/supabase";
 
 interface Document extends DatabaseDocument {
@@ -22,6 +27,7 @@ interface Document extends DatabaseDocument {
   signerEmail?: string;
   signedDate?: string;
   signingLink: string;
+  signedUrl?: string;
 }
 
 export default function DocumentsPage() {
@@ -30,6 +36,10 @@ export default function DocumentsPage() {
   const [filter, setFilter] = useState<
     "all" | "pending" | "signed" | "expired"
   >("all");
+  const [viewingDocument, setViewingDocument] = useState<{
+    url: string;
+    name: string;
+  } | null>(null);
 
   // Fetch documents from database
   useEffect(() => {
@@ -45,7 +55,8 @@ export default function DocumentsPage() {
           uploadDate: new Date(doc.created_at).toLocaleDateString(),
           signingLink: `${window.location.origin}/sign/${doc.id}`, // Using document ID as token for now
           signerEmail: undefined, // Will be populated from signing_links table if needed
-          signedDate: undefined // Will be populated from signing_links table if needed
+          signedDate: undefined, // Will be populated from signing_links table if needed
+          signedUrl: doc?.signed_file_path
         }));
 
         setDocuments(transformedDocuments);
@@ -85,6 +96,38 @@ export default function DocumentsPage() {
     }
   };
 
+  const handleViewDocument = async (doc: Document) => {
+    try {
+      const url = doc.signedUrl;
+      if (url) {
+        setViewingDocument({ url, name: doc.name });
+      } else {
+        console.error("Failed to get document URL");
+      }
+    } catch (error) {
+      console.error("Error viewing document:", error);
+    }
+  };
+
+  const handleDownloadDocument = async (doc: Document) => {
+    try {
+      const url = doc.signedUrl;
+      if (url) {
+        // Create a temporary link element
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = doc.name;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        console.error("Failed to get document URL for download");
+      }
+    } catch (error) {
+      console.error("Error downloading document:", error);
+    }
+  };
+
   const handleDeleteDocument = async (id: string) => {
     try {
       const success = await deleteDocument(id);
@@ -102,6 +145,34 @@ export default function DocumentsPage() {
 
   return (
     <Layout>
+      {/* Document Viewer Modal */}
+      {viewingDocument && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-card rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between p-4 border-b border-border">
+              <h3 className="text-lg font-semibold">{viewingDocument.name}</h3>
+              <button
+                onClick={() => setViewingDocument(null)}
+                className="p-2 rounded-full hover:bg-accent transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto p-1">
+              <iframe
+                src={`${viewingDocument.url}#toolbar=1&navpanes=1&scrollbar=1`}
+                className="w-full h-full min-h-[70vh] border-none"
+                title={viewingDocument.name}
+              />
+            </div>
+          </motion.div>
+        </div>
+      )}
+
       <div className="bg-background py-8">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <motion.div
@@ -238,6 +309,7 @@ export default function DocumentsPage() {
                           <motion.button
                             whileHover={{ scale: 1.05 }}
                             whileTap={{ scale: 0.95 }}
+                            onClick={() => handleViewDocument(doc)}
                             className="p-2 hover:bg-accent rounded-lg transition-colors"
                             title="View document"
                           >
@@ -248,6 +320,7 @@ export default function DocumentsPage() {
                             <motion.button
                               whileHover={{ scale: 1.05 }}
                               whileTap={{ scale: 0.95 }}
+                              onClick={() => handleDownloadDocument(doc)}
                               className="p-2 hover:bg-accent rounded-lg transition-colors"
                               title="Download signed document"
                             >
